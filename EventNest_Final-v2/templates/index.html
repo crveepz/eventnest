@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EventNest</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="bg-glow" aria-hidden="true">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+    </div>
+
+    <header>
+        <div class="wrap nav">
+            <a href="/" class="brand"><span class="brand-mark"></span>EventNest</a>
+            <nav class="nav-links">
+                <a href="#events" class="active">Events</a>
+                <a href="#stats">Stats</a>
+                <a href="#" id="openFb">Feedback</a>
+                <a href="#" id="csvTrigger">Import CSV</a>
+                <input type="file" id="csvInput" accept=".csv" style="display:none">
+            </nav>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <section id="events">
+            <div class="toolbar">
+                <div class="tabs" id="tabs">
+                    <button class="tab active" data-cat="All">All</button>
+                    <button class="tab" data-cat="Esports">Esports</button>
+                    <button class="tab" data-cat="Sports">Sports</button>
+                    <button class="tab" data-cat="Culture">Culture</button>
+                    <button class="tab" data-cat="Tech">Tech</button>
+                    <button class="tab" data-cat="Talks">Talks</button>
+                </div>
+                <div class="search-wrap">
+                    <input type="text" id="search" class="search" placeholder="Search events...">
+                </div>
+            </div>
+
+            <div class="error-bar" id="errBar"></div>
+            <div class="grid" id="grid"></div>
+        </section>
+
+        <section id="stats">
+            <div class="section-head">Attendance</div>
+            <div class="table-box">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Event</th>
+                            <th>Society</th>
+                            <th>Registered</th>
+                            <th>Capacity</th>
+                            <th>Fill</th>
+                            <th>Rating</th>
+                        </tr>
+                    </thead>
+                    <tbody id="summaryBody"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Register Modal -->
+    <div class="backdrop" id="regModal">
+        <div class="modal">
+            <h2 id="regTitle">Register</h2>
+            <div class="field">
+                <label for="regName">Full Name</label>
+                <input type="text" id="regName" placeholder="e.g. Ayesha Faisal">
+            </div>
+            <div class="field">
+                <label for="regRoll">Roll No</label>
+                <input type="text" id="regRoll" placeholder="e.g. 2026S-BCYS-016">
+            </div>
+            <div class="field">
+                <label for="regEmail">University Email</label>
+                <input type="email" id="regEmail" placeholder="e.g. ayesha@ssuet.edu.pk">
+            </div>
+            <div class="field">
+                <label for="regDept">Department</label>
+                <select id="regDept">
+                    <option value="1">Cyber Security (CYS)</option>
+                    <option value="2">Software Engineering (SE)</option>
+                    <option value="3">Computer Science (CS)</option>
+                    <option value="4">Electrical Engineering (EE)</option>
+                </select>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-ghost" onclick="closeModal('regModal')">Cancel</button>
+                <button class="btn" id="confirmReg">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Feedback Modal -->
+    <div class="backdrop" id="fbModal">
+        <div class="modal">
+            <h2>Feedback</h2>
+            <div class="field">
+                <label for="fbEvent">Event</label>
+                <select id="fbEvent"></select>
+            </div>
+            <div class="field">
+                <label for="fbName">Name</label>
+                <input type="text" id="fbName" placeholder="Your name">
+            </div>
+            <div class="field">
+                <label for="fbRating">Rating</label>
+                <select id="fbRating">
+                    <option value="5">5</option>
+                    <option value="4">4</option>
+                    <option value="3">3</option>
+                    <option value="2">2</option>
+                    <option value="1">1</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="fbComment">Comment</label>
+                <textarea id="fbComment" rows="3"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-ghost" onclick="closeModal('fbModal')">Cancel</button>
+                <button class="btn" id="submitFb">Submit</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let allEvents = [];
+        let selectedEventId = null;
+        let currentCat = 'All';
+        let toastTimer = null;
+
+        function toast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+        }
+
+        function openModal(id) { document.getElementById(id).classList.add('open'); }
+        function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+        function render() {
+            const q = document.getElementById('search').value.trim().toLowerCase();
+            const grid = document.getElementById('grid');
+            const list = allEvents.filter(e =>
+                (currentCat === 'All' || e.category === currentCat) &&
+                (!q || e.title.toLowerCase().includes(q) || e.society_name.toLowerCase().includes(q))
+            );
+
+            grid.innerHTML = list.map((e, i) => `
+                <article class="card" style="animation-delay: ${Math.min(i * 55, 350)}ms">
+                    <div>
+                        <div class="card-meta-top">
+                            <span class="badge">${e.category}</span>
+                            <span class="date">${e.event_date}</span>
+                        </div>
+                        <h3>${e.title}</h3>
+                        <div class="details">
+                            <span><strong>${e.society_name}</strong></span>
+                            <span>${e.venue_name}, ${e.building}</span>
+                            <span>${e.start_time.slice(0, 5)} – ${e.end_time.slice(0, 5)}</span>
+                        </div>
+                    </div>
+                    <div class="card-foot">
+                        <span class="spots ${e.available_seats <= 10 ? 'low' : ''}">${e.available_seats} left</span>
+                        <button class="btn" onclick="openReg(${e.event_id}, '${e.title.replace(/'/g, "\\'")}')">Register</button>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        function openReg(id, title) {
+            selectedEventId = id;
+            document.getElementById('regTitle').textContent = title;
+            openModal('regModal');
+        }
+
+        async function load() {
+            const errBar = document.getElementById('errBar');
+            errBar.style.display = 'none';
+
+            try {
+                const [ev, sum, fb] = await Promise.all([
+                    fetch('/api/events').then(r => { if (!r.ok) throw new Error('Could not load /api/events — check MySQL connection in app.py'); return r.json(); }),
+                    fetch('/api/events/summary').then(r => r.json()).catch(() => ({ summary: [] })),
+                    fetch('/api/feedback/analytics').then(r => r.json()).catch(() => ({ analytics: [] }))
+                ]);
+
+                allEvents = ev.events || [];
+                render();
+
+                document.getElementById('fbEvent').innerHTML = allEvents
+                    .map(e => `<option value="${e.event_id}" data-title="${e.title}">${e.title}</option>`).join('');
+
+                const rMap = {};
+                (fb.analytics || []).forEach(a => { rMap[a.event_id] = `${a.avg_rating} (${a.total_reviews})`; });
+
+                document.getElementById('summaryBody').innerHTML = (sum.summary || []).map(s => `
+                    <tr>
+                        <td><strong>${s.title}</strong></td>
+                        <td>${s.society_name}</td>
+                        <td>${s.confirmed_count}</td>
+                        <td>${s.max_seats}</td>
+                        <td>${s.fill_rate_pct}%</td>
+                        <td>${rMap[s.event_id] || '—'}</td>
+                    </tr>
+                `).join('');
+            } catch (err) {
+                errBar.textContent = err.message;
+                errBar.style.display = 'block';
+            }
+        }
+
+        document.getElementById('tabs').addEventListener('click', (e) => {
+            if (!e.target.classList.contains('tab')) return;
+            document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            currentCat = e.target.dataset.cat;
+            render();
+        });
+
+        document.getElementById('search').addEventListener('input', render);
+
+        document.querySelectorAll('.backdrop').forEach(b => {
+            b.addEventListener('click', (e) => {
+                if (e.target === b) b.classList.remove('open');
+            });
+        });
+
+        document.getElementById('confirmReg').addEventListener('click', async () => {
+            const full_name = document.getElementById('regName').value.trim();
+            const roll_no = document.getElementById('regRoll').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const dept_id = parseInt(document.getElementById('regDept').value, 10);
+
+            if (!full_name || !roll_no || !email) {
+                toast('Please fill in name, roll number, and email');
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        event_id: selectedEventId,
+                        full_name,
+                        roll_no,
+                        email,
+                        dept_id
+                    })
+                });
+                const data = await res.json();
+                closeModal('regModal');
+                toast(data.message || data.error || 'Done');
+                load();
+            } catch (err) {
+                closeModal('regModal');
+                toast('Request failed — check VS Code terminal');
+            }
+        });
+
+        document.getElementById('openFb').addEventListener('click', (e) => {
+            e.preventDefault();
+            openModal('fbModal');
+        });
+
+        document.getElementById('submitFb').addEventListener('click', async () => {
+            const sel = document.getElementById('fbEvent');
+            const eventId = parseInt(sel.value, 10);
+            const eventTitle = sel.options[sel.selectedIndex].dataset.title;
+            const studentName = document.getElementById('fbName').value.trim();
+            const rating = parseInt(document.getElementById('fbRating').value, 10);
+            const comment = document.getElementById('fbComment').value.trim();
+            if (!studentName || !comment) { toast('Enter name and comment'); return; }
+
+            try {
+                const res = await fetch('/api/feedback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ event_id: eventId, event_title: eventTitle, student_name: studentName, rating, comment })
+                });
+                const data = await res.json();
+                closeModal('fbModal');
+                toast(data.message || data.error || 'Saved');
+                document.getElementById('fbComment').value = '';
+                load();
+            } catch (err) {
+                closeModal('fbModal');
+                toast('Feedback failed — check if MongoDB is running');
+            }
+        });
+
+
+        document.getElementById('csvTrigger').addEventListener('click', (e) => {
+            e.preventDefault();
+            document.getElementById('csvInput').click();
+        });
+
+        document.getElementById('csvInput').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const formData = new FormData();
+            formData.append('file', file);
+            try {
+                const res = await fetch('/api/import-csv', { method: 'POST', body: formData });
+                const data = await res.json();
+                toast(`CSV imported: ${data.imported || 0} confirmed, ${(data.errors || []).length} skipped`);
+                load();
+            } catch (err) {
+                toast('CSV import failed — check VS Code terminal');
+            }
+            e.target.value = '';
+        });
+
+        load();
+    </script>
+</body>
+</html>
